@@ -18,8 +18,8 @@ class WardrobeRepository(private val context:Context,private val dao:WardrobeDao
   val path=if(image!=null)copyImage(image)else oldPath
   val detectedColor=if(color.isBlank() && path.isNotBlank()) runCatching { DominantColorAnalyzer.detect(File(path)) }.getOrNull().orEmpty() else color.trim()
   val item=WardrobeItem(old?.id?:UUID.randomUUID().toString(),name.trim(),collection,category.trim(),brand.trim(),detectedColor,description.trim(),tags.trim(),imagePath=path,isFavorite=old?.isFavorite?:false,createdAt=old?.createdAt?:System.currentTimeMillis())
-  if(old!=null && old.imagePath.isNotBlank() && old.imagePath!=path) File(old.imagePath).delete()
   dao.upsertItem(item)
+  if(old!=null && old.imagePath.isNotBlank() && old.imagePath!=path) File(old.imagePath).delete()
   dao.addActivity(ActivityEntry(UUID.randomUUID().toString(),item.id,item.name,if(old==null)"Added" else "Updated"))
  }
  private fun copyImage(uri:Uri):String{
