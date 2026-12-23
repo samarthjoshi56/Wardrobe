@@ -4,10 +4,15 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.samarthjoshi.wardrobe.data.*
+import com.samarthjoshi.wardrobe.recommendation.QuantizedPreferenceModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 class WardrobeViewModel(app:Application):AndroidViewModel(app){
  private val repo=WardrobeRepository(app,WardrobeDatabase.get(app).dao())
+ private val preferenceModel=QuantizedPreferenceModel(app)
+ fun rank(features:FloatArray):Float=preferenceModel.score(features)
+ fun learnPreference(features:FloatArray,liked:Boolean){preferenceModel.learn(features,liked);_message.value=if(liked)"Preference learned" else "Feedback saved"}
+ val preferenceFeedbackCount:Int get()=preferenceModel.feedbackCount()
  val items=repo.items.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
  val collections=repo.collections.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
  val outfits=repo.outfits.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
