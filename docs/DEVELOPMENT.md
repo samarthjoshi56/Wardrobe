@@ -7,7 +7,7 @@
 - macOS, Linux, or Windows
 
 ## Build
-The repository includes a small Gradle bootstrap script. It downloads Gradle 8.11.1 on first use if it is not cached.
+The repository includes a Gradle bootstrap script. It downloads Gradle 8.11.1 on first use if it is not cached.
 
 ```bash
 chmod +x gradlew
@@ -18,19 +18,21 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`
 
 Install with: `adb install -r app/build/outputs/apk/debug/app-debug.apk`
 
-## Implemented foundation
-- Native Compose application shell.
-- Local Room database.
-- Built-in collections.
+## Current foundation
+- Native Compose application shell and five-tab navigation.
+- Local Room database and default collections.
 - Item create/edit, camera capture, gallery selection and private image copy.
 - Search, favorite, archive, delete and item detail.
 - Outfit creation and local activity history.
+- No INTERNET permission in the manifest.
+- GitHub Actions debug-build workflow.
 
 ## Remaining release work
-- Validated local backup and restore.
-- Multi-image support and image cleanup.
-- Custom typed attributes and category management.
-- Outfit edit/delete and archived-item management.
-- Automated unit, migration and Compose UI tests.
-- Dark theme and accessibility verification.
-- Successful build and real-device testing before release.
+- Run and fix the first CI build.
+- Implement validated local backup and restore.
+- Add multiple images and robust image cleanup.
+- Add custom typed attributes and category management.
+- Add outfit edit/delete and archived-item management.
+- Add automated unit, migration and Compose UI tests.
+- Add dark theme and accessibility verification.
+- Test on the target OnePlus phone before release.
