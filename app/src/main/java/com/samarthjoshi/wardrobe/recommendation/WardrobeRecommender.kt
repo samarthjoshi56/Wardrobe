@@ -63,7 +63,7 @@ object WardrobeRecommender {
             val pairScores = colors.indices.flatMap { i -> (i + 1 until colors.size).map { j -> colorHarmony(colors[i], colors[j]) } }
             pairScores.average().toFloat().coerceIn(0.15f, 1f)
         }
-        val styleScore = styleCompatibility(top, bottom ?: top)
+        val styleScore = if (bottom == null) 0.5f else if (styleCompatible(top, bottom)) 0.9f else 0.35f
         val formal = occasionFormality(occasion)
         val outfitFormal = items.map { itemFormality(it) }.average().toFloat()
         val formalityFit = (1f - abs(formal - outfitFormal)).coerceIn(0f, 1f)
