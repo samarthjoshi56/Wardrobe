@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.samarthjoshi.wardrobe.WardrobeViewModel
 import com.samarthjoshi.wardrobe.data.*
+import com.samarthjoshi.wardrobe.recommendation.WardrobeRecommender
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -43,7 +44,7 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
   val icons=listOf(Icons.Rounded.Home,Icons.Rounded.GridView,Icons.Rounded.Checkroom,Icons.Rounded.History,Icons.Rounded.Settings)
   Tab.entries.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Icon(icons[index],null)},label={Text(t.title,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Ink,selectedTextColor=Ink,indicatorColor=Soft,unselectedIconColor=Muted))}
  }},floatingActionButton={if(tab==Tab.HOME||tab==Tab.COLLECTIONS)ExtendedFloatingActionButton(onClick={editing=null;pendingImage=null;editor=true},containerColor=Ink,contentColor=Color.White,shape=RoundedCornerShape(18.dp)){Icon(Icons.Rounded.Add,null);Spacer(Modifier.width(8.dp));Text("Add item")}}){padding->
-  when(tab){Tab.HOME->HomeScreen(wardrobeItems,count,search,{search=it},{detail=it},{tab=Tab.COLLECTIONS});Tab.COLLECTIONS->CollectionsScreen(wardrobeItems,collections,collection,{collection=it},search,{search=it},{detail=it},{addCollection=true});Tab.OUTFITS->OutfitsScreen(outfits,wardrobeItems,{addOutfit=true});Tab.ACTIVITY->ActivityScreen(activity);Tab.SETTINGS->SettingsScreen(count,collections.size)}
+  when(tab){Tab.HOME->HomeScreen(wardrobeItems,count,search,{search=it},{detail=it},{tab=Tab.COLLECTIONS});Tab.COLLECTIONS->CollectionsScreen(wardrobeItems,collections,collection,{collection=it},search,{search=it},{detail=it},{addCollection=true});Tab.OUTFITS->OutfitsScreen(outfits,wardrobeItems,{addOutfit=true},vm::rank,vm::learnPreference);Tab.ACTIVITY->ActivityScreen(activity);Tab.SETTINGS->SettingsScreen(count,collections.size)}
  }
  if(editor)ItemEditor(editing,collections,pendingImage,{editor=false;editing=null;pendingImage=null},{gallery.launch("image/*")},{
   val dir=File(context.cacheDir,"camera").apply{mkdirs()};val file=File(dir,"capture-"+System.currentTimeMillis()+".jpg");cameraFile=file
@@ -69,16 +70,98 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ItemEditor(initial:WardrobeItem?,collections:List<WardrobeCollection>,preview:Uri?,onDismiss:()->Unit,onGallery:()->Unit,onCamera:()->Unit,onSave:(String,String,String,String,String,String,String)->Unit){
  var name by remember(initial){mutableStateOf(initial?.name?:"")};var collection by remember(initial,collections){mutableStateOf(initial?.collection?:collections.firstOrNull()?.name?:"Clothing")};var category by remember(initial){mutableStateOf(initial?.category?:"")};var brand by remember(initial){mutableStateOf(initial?.brand?:"")};var color by remember(initial){mutableStateOf(initial?.color?:"")};var description by remember(initial){mutableStateOf(initial?.description?:"")};var tags by remember(initial){mutableStateOf(initial?.tags?:"")};var expanded by remember{mutableStateOf(false)}
- AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"Add an item" else "Edit item",style=MaterialTheme.typography.headlineMedium)},text={Column(Modifier.fillMaxWidth().heightIn(max=560.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){if(preview!=null)AsyncImage(preview,null,Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(13.dp)),contentScale=ContentScale.Crop)else if(initial?.imagePath?.isNotBlank()==true)AsyncImage(File(initial.imagePath),null,Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(13.dp)),contentScale=ContentScale.Crop);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick=onCamera,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.CameraAlt,null);Spacer(Modifier.width(4.dp));Text("Camera")};OutlinedButton(onClick=onGallery,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.PhotoLibrary,null);Spacer(Modifier.width(4.dp));Text("Gallery")}};Field("Name *",name){name=it};ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}){OutlinedTextField(collection,{},Modifier.fillMaxWidth().menuAnchor(),readOnly=true,label={Text("Collection")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)});ExposedDropdownMenu(expanded,{expanded=false}){collections.forEach{c->DropdownMenuItem(text={Text(c.name)},onClick={collection=c.name;expanded=false})}}};Field("Category",category){category=it};Field("Brand",brand){brand=it};Field("Color",color){color=it};Field("Tags (comma separated)",tags){tags=it};Field("Description / notes",description,false)}},confirmButton={TextButton(onClick={onSave(name,collection,category,brand,color,description,tags)},enabled=name.isNotBlank()){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+ AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"Add an item" else "Edit item",style=MaterialTheme.typography.headlineMedium)},text={Column(Modifier.fillMaxWidth().heightIn(max=560.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){if(preview!=null)AsyncImage(preview,null,Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(13.dp)),contentScale=ContentScale.Crop)else if(initial?.imagePath?.isNotBlank()==true)AsyncImage(File(initial.imagePath),null,Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(13.dp)),contentScale=ContentScale.Crop);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick=onCamera,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.CameraAlt,null);Spacer(Modifier.width(4.dp));Text("Camera")};OutlinedButton(onClick=onGallery,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.PhotoLibrary,null);Spacer(Modifier.width(4.dp));Text("Gallery")}};Field("Name *",name){name=it};ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}){OutlinedTextField(collection,{},Modifier.fillMaxWidth().menuAnchor(),readOnly=true,label={Text("Collection")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)});ExposedDropdownMenu(expanded,{expanded=false}){collections.forEach{c->DropdownMenuItem(text={Text(c.name)},onClick={collection=c.name;expanded=false})}}};Field("Category",category){category=it};Field("Brand",brand){brand=it};Field("Color",color){color=it};Field("Tags (comma separated)",tags){tags=it};Field("Description / notes",description,false){description=it}}},confirmButton={TextButton(onClick={onSave(name,collection,category,brand,color,description,tags)},enabled=name.isNotBlank()){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
-@Composable private fun Field(label:String,value:String,single:Boolean=true,onChange:(String)->Unit = {}){OutlinedTextField(value,onChange,Modifier.fillMaxWidth(),label={Text(label)},singleLine=single,minLines=if(single)1 else 2)}
+@Composable private fun Field(label:String,value:String,single:Boolean=true,onChange:(String)->Unit){OutlinedTextField(value,onChange,Modifier.fillMaxWidth(),label={Text(label)},singleLine=single,minLines=if(single)1 else 2)}
 @Composable private fun ItemDetail(item:WardrobeItem,onClose:()->Unit,onEdit:()->Unit,onFavorite:()->Unit,onWear:()->Unit,onArchive:()->Unit,onDelete:()->Unit){
  var more by remember{mutableStateOf(false)}
  AlertDialog(onDismissRequest=onClose,title={Text(item.name,style=MaterialTheme.typography.headlineMedium)},text={Column(Modifier.verticalScroll(rememberScrollState())){if(item.imagePath.isNotBlank())AsyncImage(File(item.imagePath),null,Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp)),contentScale=ContentScale.Crop);Spacer(Modifier.height(10.dp));Text(listOf(item.collection,item.category,item.brand,item.color).filter{it.isNotBlank()}.joinToString(" · "),color=Muted);if(item.description.isNotBlank())Text(item.description,Modifier.padding(top=9.dp));if(item.tags.isNotBlank())Text("Tags: "+item.tags,Modifier.padding(top=8.dp),color=Muted);Text("Worn "+item.wearCount+" times",Modifier.padding(top=8.dp),color=Muted)}},confirmButton={TextButton(onClick=onEdit){Text("Edit")}},dismissButton={Row{TextButton(onClick=onFavorite){Text(if(item.isFavorite)"Unfavorite" else "Favorite")};TextButton(onClick=onWear){Text("Wear")};TextButton(onClick={more=true}){Text("More")}}})
  if(more)AlertDialog(onDismissRequest={more=false},title={Text("Manage item")},text={Text("Archive this item or permanently delete it.")},confirmButton={TextButton(onClick=onArchive){Text("Archive")}},dismissButton={Row{TextButton(onClick=onDelete){Text("Delete")};TextButton(onClick={more=false}){Text("Cancel")}}})
 }
-@Composable private fun OutfitsScreen(outfits:List<Outfit>,wardrobeItems:List<WardrobeItem>,onCreate:()->Unit){LazyColumn(contentPadding=PaddingValues(bottom=24.dp)){item{Header("Outfits","Create combinations from what you own.")};item{Button(onClick=onCreate,Modifier.fillMaxWidth().padding(horizontal=20.dp),colors=ButtonDefaults.buttonColors(containerColor=Ink)){Icon(Icons.Rounded.Add,null);Spacer(Modifier.width(7.dp));Text("Create outfit")}};if(outfits.isEmpty())item{EmptyState("No outfits saved","Select clothing, footwear, and accessories to create your first outfit.")};items(outfits,key={it.id}){o->val names=o.itemIds.split(",").mapNotNull{id->wardrobeItems.find{it.id==id}?.name};Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=6.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(15.dp)){Text(o.name,fontWeight=FontWeight.SemiBold);Text(names.joinToString(" · "),color=Muted,fontSize=12.sp);if(o.notes.isNotBlank())Text(o.notes,color=Muted,fontSize=12.sp)}}}}
-@Composable private fun OutfitDialog(wardrobeItems:List<WardrobeItem>,onDismiss:()->Unit,onSave:(String,List<String>,String)->Unit){var name by remember{mutableStateOf("")};var notes by remember{mutableStateOf("")};val selected=remember{mutableStateListOf<String>()};AlertDialog(onDismissRequest=onDismiss,title={Text("Create outfit")},text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState())){Field("Outfit name",name){name=it};Field("Notes",notes,false);Spacer(Modifier.height(8.dp));wardrobeItems.filter{it.collection in listOf("Clothing","Footwear","Accessories")}.forEach{item->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(selected.contains(item.id),{if(it)selected.add(item.id)else selected.remove(item.id)});Text(item.name)}}}},confirmButton={TextButton(onClick={onSave(name,selected.toList(),notes)},enabled=name.isNotBlank()&&selected.isNotEmpty()){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})}
+@Composable private fun OutfitsScreen(
+    outfits:List<Outfit>,
+    wardrobeItems:List<WardrobeItem>,
+    onCreate:()->Unit,
+    rank:(FloatArray)->Float,
+    onFeedback:(FloatArray,Boolean)->Unit
+) {
+    var occasion by remember { mutableStateOf("Everyday") }
+    var expanded by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val suggestions = remember(wardrobeItems, occasion, refresh) {
+        WardrobeRecommender.recommend(wardrobeItems, occasion, rank)
+    }
+    LazyColumn(contentPadding=PaddingValues(bottom=28.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item { Header("Outfit studio","Recommendations from the clothes you own.") }
+        item {
+            Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp)) {
+                Text("What is the occasion?",fontWeight=FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Box {
+                    OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
+                        Text(occasion,Modifier.weight(1f))
+                        Icon(Icons.Rounded.ExpandMore,null)
+                    }
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                        WardrobeRecommender.occasions.forEach { value -> DropdownMenuItem(text={Text(value)},onClick={occasion=value;expanded=false}) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Recommendations run on this phone. Your feedback adjusts the compact personal ranking model.",color=Muted,fontSize=12.sp)
+                Text("Feedback sessions: ${refresh}",color=Muted,fontSize=11.sp)
+            }
+        }
+        if (suggestions.isEmpty()) {
+            item { EmptyState("Not enough clothing details yet","Add at least one top and one bottom. Set Category to Shirt, T-shirt, Jeans, Trousers or Kurta. Add footwear for more complete outfits.") }
+        } else {
+            item { Text("Suggested combinations",Modifier.padding(horizontal=22.dp),style=MaterialTheme.typography.titleLarge) }
+            items(suggestions.size) { index ->
+                val suggestion=suggestions[index]
+                Card(Modifier.fillMaxWidth().padding(horizontal=20.dp),colors=CardDefaults.cardColors(containerColor=Color.White)) {
+                    Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()) {
+                            Text("Combination ${index+1}",fontWeight=FontWeight.SemiBold)
+                            Text("${(suggestion.score*100).toInt()}% match",color=Muted,fontSize=12.sp)
+                        }
+                        suggestion.items.forEach { item ->
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                if(item.imagePath.isNotBlank()) AsyncImage(File(item.imagePath),null,Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Crop)
+                                else Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Soft),contentAlignment=Alignment.Center){Icon(Icons.Rounded.Checkroom,null,tint=Muted)}
+                                Column(Modifier.weight(1f).padding(start=10.dp)) {
+                                    Text(item.name,fontWeight=FontWeight.Medium)
+                                    Text(listOf(item.category,item.color).filter{it.isNotBlank()}.joinToString(" · "),color=Muted,fontSize=11.sp)
+                                }
+                            }
+                        }
+                        Text(suggestion.explanation,color=Muted,fontSize=12.sp)
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick={onFeedback(suggestion.features,true);refresh++}) { Icon(Icons.Rounded.ThumbUp,null);Spacer(Modifier.width(4.dp));Text("Like") }
+                            TextButton(onClick={onFeedback(suggestion.features,false);refresh++}) { Icon(Icons.Rounded.ThumbDown,null);Spacer(Modifier.width(4.dp));Text("Not for me") }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick={onFeedback(suggestion.features,true);refresh++}) { Text("Wore it") }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Text("Saved outfits",style=MaterialTheme.typography.titleLarge)
+                TextButton(onClick=onCreate){Icon(Icons.Rounded.Add,null);Text("Create")}
+            }
+        }
+        if(outfits.isEmpty()) item { Text("Save combinations you want to keep.",Modifier.padding(horizontal=22.dp),color=Muted,fontSize=12.sp) }
+        items(outfits,key={it.id}) { outfit ->
+            val names=outfit.itemIds.split(",").mapNotNull{id->wardrobeItems.find{it.id==id}?.name}
+            Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(15.dp)) {
+                Text(outfit.name,fontWeight=FontWeight.SemiBold)
+                Text(names.joinToString(" · "),color=Muted,fontSize=12.sp)
+                if(outfit.notes.isNotBlank()) Text(outfit.notes,color=Muted,fontSize=12.sp)
+            }
+        }
+    }
+}
+@Composable private fun OutfitDialog(wardrobeItems:List<WardrobeItem>,onDismiss:()->Unit,onSave:(String,List<String>,String)->Unit){var name by remember{mutableStateOf("")};var notes by remember{mutableStateOf("")};val selected=remember{mutableStateListOf<String>()};AlertDialog(onDismissRequest=onDismiss,title={Text("Create outfit")},text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState())){Field("Outfit name",name){name=it};Field("Notes",notes,false){notes=it};Spacer(Modifier.height(8.dp));wardrobeItems.filter{it.collection in listOf("Clothing","Footwear","Accessories")}.forEach{item->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(selected.contains(item.id),{if(it)selected.add(item.id)else selected.remove(item.id)});Text(item.name)}}}},confirmButton={TextButton(onClick={onSave(name,selected.toList(),notes)},enabled=name.isNotBlank()&&selected.isNotEmpty()){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})}
 @Composable private fun ActivityScreen(activity:List<ActivityEntry>){LazyColumn(contentPadding=PaddingValues(bottom=24.dp)){item{Header("Activity","A local history of your collection.")};if(activity.isEmpty())item{EmptyState("No activity yet","Items you add, edit, wear, or archive appear here.")};items(activity,key={it.id}){e->Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=10.dp)){Row{Text(e.action,fontWeight=FontWeight.SemiBold);Spacer(Modifier.width(8.dp));Text(e.itemName,color=Muted)};Text(SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date(e.timestamp)),color=Muted,fontSize=11.sp);HorizontalDivider(color=Rule)}}}}
 @Composable private fun SettingsScreen(count:Int,collectionCount:Int){Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Settings","Your data stays on this device.");Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){Text("On-device collection",fontWeight=FontWeight.SemiBold);Spacer(Modifier.height(7.dp));Text(count.toString()+" active items · "+collectionCount+" collections",color=Muted);Spacer(Modifier.height(12.dp));Text("No account. No cloud sync. No analytics.",color=Muted,fontSize=12.sp)};Spacer(Modifier.height(12.dp));Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){Text("Backup and restore",fontWeight=FontWeight.SemiBold);Text("Local backup and restore will be enabled after archive validation is implemented.",color=Muted,fontSize=12.sp)};Spacer(Modifier.height(18.dp));Text("WARDROBE · VERSION 1.0.0",Modifier.padding(horizontal=22.dp),color=Muted,fontSize=11.sp)}}
 @Composable private fun NameDialog(title:String,label:String,onDismiss:()->Unit,onSave:(String)->Unit){var value by remember{mutableStateOf("")};AlertDialog(onDismissRequest=onDismiss,title={Text(title)},text={Field(label,value){value=it}},confirmButton={TextButton(onClick={onSave(value)},enabled=value.isNotBlank()){Text("Create")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})}
