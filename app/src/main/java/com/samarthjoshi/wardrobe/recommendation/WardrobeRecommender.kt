@@ -1,6 +1,7 @@
 package com.samarthjoshi.wardrobe.recommendation
 
 import com.samarthjoshi.wardrobe.data.WardrobeItem
+import android.graphics.Color
 import kotlin.math.abs
 
 data class OutfitCandidate(
@@ -57,17 +58,17 @@ object WardrobeRecommender {
         val top = items.first()
         val bottom = items.getOrNull(1)
         val shoe = items.firstOrNull { role(it) == Role.FOOTWEAR }
-        val colors = items.map { it.color.trim().lowercase() }.filter { it.isNotBlank() }
+        val colors = items.map { parseColor(it.color) }.filterNotNull()
         val colorScore = if (colors.size < 2) 0.55f else {
-            val unique = colors.distinct().size
-            (0.95f - (unique - 1) * 0.12f).coerceIn(0.25f, 0.95f)
+            val pairScores = colors.indices.flatMap { i -> (i + 1 until colors.size).map { j -> colorHarmony(colors[i], colors[j]) } }
+            pairScores.average().toFloat().coerceIn(0.15f, 1f)
         }
         val styleScore = styleCompatibility(top, bottom ?: top)
         val formal = occasionFormality(occasion)
         val outfitFormal = items.map { itemFormality(it) }.average().toFloat()
         val formalityFit = (1f - abs(formal - outfitFormal)).coerceIn(0f, 1f)
         val occasionFit = occasionFit(items, occasion)
-        val completeness = (0.45f + if (shoe != null) 0.25f else 0f + if (items.size >= 4) 0.15f else 0f).coerceIn(0f, 1f)
+        val completeness = (0.45f + (if (shoe != null) 0.25f else 0f) + (if (items.size >= 4) 0.15f else 0f)).coerceIn(0f, 1f)
         val recency = items.map { item ->
             if (item.lastWornAt == null) 1f else {
                 val days = ((System.currentTimeMillis() - item.lastWornAt) / 86_400_000L).coerceAtLeast(0)
@@ -77,6 +78,31 @@ object WardrobeRecommender {
         val palette = if (colors.size <= 1) 0.7f else if (colors.distinct().size <= 3) 0.9f else 0.45f
         val favorites = items.count { it.isFavorite }.toFloat() / items.size.coerceAtLeast(1)
         return floatArrayOf(colorScore, styleScore, formalityFit, occasionFit, completeness, recency, palette, favorites)
+    }
+
+    private fun parseColor(value: String): Int? {
+        val v=value.trim().lowercase()
+        if(v.isBlank()) return null
+        val named=mapOf("black" to "#202020","white" to "#f5f5f5","navy" to "#23395b","blue" to "#3478b8","light blue" to "#8bbde0","red" to "#c94b4b","green" to "#43865b","olive" to "#777744","beige" to "#d6c3a1","cream" to "#eee2c5","brown" to "#80543b","grey" to "#888888","gray" to "#888888","charcoal" to "#454545","pink" to "#d98ca5","purple" to "#8056a0","yellow" to "#e0c34f")
+        val hex=if(v.startsWith("#")) v else named[v] ?: return null
+        return runCatching { Color.parseColor(hex) }.getOrNull()
+    }
+
+    private fun colorHarmony(a: Int, b: Int): Float {
+        val hsvA=FloatArray(3); val hsvB=FloatArray(3)
+        Color.colorToHSV(a,hsvA); Color.colorToHSV(b,hsvB)
+        val neutralA=hsvA[1]<0.18f; val neutralB=hsvB[1]<0.18f
+        if(neutralA || neutralB) return 0.88f
+        val delta= kotlin.math.min(abs(hsvA[0]-hsvB[0]),360f-abs(hsvA[0]-hsvB[0]))
+        val hueScore=when {
+            delta<18f -> 0.72f
+            delta<55f -> 0.9f
+            delta<105f -> 0.78f
+            delta<165f -> 0.68f
+            else -> 0.92f
+        }
+        val saturationPenalty=if(hsvA[1]>0.85f && hsvB[1]>0.85f) 0.88f else 1f
+        return hueScore*saturationPenalty
     }
 
     private fun occasionFit(items: List<WardrobeItem>, occasion: String): Float {
