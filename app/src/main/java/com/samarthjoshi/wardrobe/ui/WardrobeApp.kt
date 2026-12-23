@@ -44,7 +44,7 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
   val icons=listOf(Icons.Rounded.Home,Icons.Rounded.GridView,Icons.Rounded.Checkroom,Icons.Rounded.History,Icons.Rounded.Settings)
   Tab.entries.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Icon(icons[index],null)},label={Text(t.title,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Ink,selectedTextColor=Ink,indicatorColor=Soft,unselectedIconColor=Muted))}
  }},floatingActionButton={if(tab==Tab.HOME||tab==Tab.COLLECTIONS)ExtendedFloatingActionButton(onClick={editing=null;pendingImage=null;editor=true},containerColor=Ink,contentColor=Color.White,shape=RoundedCornerShape(18.dp)){Icon(Icons.Rounded.Add,null);Spacer(Modifier.width(8.dp));Text("Add item")}}){padding->
-  when(tab){Tab.HOME->HomeScreen(wardrobeItems,count,search,{search=it},{detail=it},{tab=Tab.COLLECTIONS});Tab.COLLECTIONS->CollectionsScreen(wardrobeItems,collections,collection,{collection=it},search,{search=it},{detail=it},{addCollection=true});Tab.OUTFITS->OutfitsScreen(outfits,wardrobeItems,{addOutfit=true},vm::rank,vm::learnPreference,vm.preferenceFeedbackCount);Tab.ACTIVITY->ActivityScreen(activity);Tab.SETTINGS->SettingsScreen(count,collections.size)}
+  when(tab){Tab.HOME->HomeScreen(wardrobeItems,count,search,{search=it},{detail=it},{tab=Tab.COLLECTIONS});Tab.COLLECTIONS->CollectionsScreen(wardrobeItems,collections,collection,{collection=it},search,{search=it},{detail=it},{addCollection=true});Tab.OUTFITS->OutfitsScreen(outfits,wardrobeItems,{addOutfit=true},vm::rank,vm::learnPreference,vm.preferenceFeedbackCount);Tab.ACTIVITY->ActivityScreen(activity);Tab.SETTINGS->SettingsScreen(wardrobeItems,outfits,collections.size)}
  }
  if(editor)ItemEditor(editing,collections,pendingImage,{editor=false;editing=null;pendingImage=null},{gallery.launch("image/*")},{
   val dir=File(context.cacheDir,"camera").apply{mkdirs()};val file=File(dir,"capture-"+System.currentTimeMillis()+".jpg");cameraFile=file
@@ -164,5 +164,56 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
 }
 @Composable private fun OutfitDialog(wardrobeItems:List<WardrobeItem>,onDismiss:()->Unit,onSave:(String,List<String>,String)->Unit){var name by remember{mutableStateOf("")};var notes by remember{mutableStateOf("")};val selected=remember{mutableStateListOf<String>()};AlertDialog(onDismissRequest=onDismiss,title={Text("Create outfit")},text={Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState())){Field("Outfit name",name){name=it};Field("Notes",notes,false){notes=it};Spacer(Modifier.height(8.dp));wardrobeItems.filter{it.collection in listOf("Clothing","Footwear","Accessories")}.forEach{item->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(selected.contains(item.id),{if(it)selected.add(item.id)else selected.remove(item.id)});Text(item.name)}}}},confirmButton={TextButton(onClick={onSave(name,selected.toList(),notes)},enabled=name.isNotBlank()&&selected.isNotEmpty()){Text("Save")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})}
 @Composable private fun ActivityScreen(activity:List<ActivityEntry>){LazyColumn(contentPadding=PaddingValues(bottom=24.dp)){item{Header("Activity","A local history of your collection.")};if(activity.isEmpty())item{EmptyState("No activity yet","Items you add, edit, wear, or archive appear here.")};items(activity,key={it.id}){e->Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=10.dp)){Row{Text(e.action,fontWeight=FontWeight.SemiBold);Spacer(Modifier.width(8.dp));Text(e.itemName,color=Muted)};Text(SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date(e.timestamp)),color=Muted,fontSize=11.sp);HorizontalDivider(color=Rule)}}}}
-@Composable private fun SettingsScreen(count:Int,collectionCount:Int){Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Settings","Your data stays on this device.");Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){Text("On-device collection",fontWeight=FontWeight.SemiBold);Spacer(Modifier.height(7.dp));Text(count.toString()+" active items · "+collectionCount+" collections",color=Muted);Spacer(Modifier.height(12.dp));Text("No account. No cloud sync. No analytics.",color=Muted,fontSize=12.sp)};Spacer(Modifier.height(12.dp));Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){Text("Backup and restore",fontWeight=FontWeight.SemiBold);Text("Local backup and restore will be enabled after archive validation is implemented.",color=Muted,fontSize=12.sp)};Spacer(Modifier.height(18.dp));Text("WARDROBE · VERSION 1.0.0",Modifier.padding(horizontal=22.dp),color=Muted,fontSize=11.sp)}}
+@Composable private fun SettingsScreen(items:List<WardrobeItem>,outfits:List<Outfit>,collectionCount:Int){
+ val active=items.filter{!it.isArchived}
+ val totalWears=active.sumOf{it.wearCount}
+ val favoriteCount=active.count{it.isFavorite}
+ val categoryCounts=active.filter{it.category.isNotBlank()}.groupingBy{it.category.trim().replaceFirstChar{ch->ch.uppercase()}}.eachCount().entries.sortedByDescending{it.value}.take(4)
+ val mostWorn=active.filter{it.wearCount>0}.maxByOrNull{it.wearCount}
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
+  Header("Settings","Your wardrobe stays on this device.")
+  Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){
+   Text("Your wardrobe",fontWeight=FontWeight.SemiBold)
+   Spacer(Modifier.height(7.dp))
+   Text("\${active.size} active items · $collectionCount collections · \${outfits.size} saved outfits",color=Muted)
+   Spacer(Modifier.height(12.dp))
+   Text("No account. No cloud sync. No remote analytics.",color=Muted,fontSize=12.sp)
+  }
+  Spacer(Modifier.height(16.dp))
+  Text("WARDROBE INSIGHTS",Modifier.padding(horizontal=22.dp),color=Muted,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+  Spacer(Modifier.height(8.dp))
+  Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+   Stat("Total wears",totalWears.toString(),Modifier.weight(1f))
+   Stat("Favorites",favoriteCount.toString(),Modifier.weight(1f))
+   Stat("Outfits",outfits.size.toString(),Modifier.weight(1f))
+  }
+  Spacer(Modifier.height(12.dp))
+  Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){
+   Text("Most worn item",fontWeight=FontWeight.SemiBold)
+   Spacer(Modifier.height(6.dp))
+   Text(mostWorn?.let{"\${it.name} · \${it.wearCount} wears"}?:"No wear history yet",color=Muted,fontSize=13.sp)
+   Spacer(Modifier.height(14.dp))
+   Text("Your categories",fontWeight=FontWeight.SemiBold)
+   Spacer(Modifier.height(8.dp))
+   if(categoryCounts.isEmpty()) Text("Add category details to see your wardrobe breakdown.",color=Muted,fontSize=12.sp)
+   else categoryCounts.forEach{entry->
+    Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.SpaceBetween){
+     Text(entry.key,color=Ink,fontSize=13.sp)
+     Text("\${entry.value} items",color=Muted,fontSize=12.sp)
+    }
+    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(Soft)){
+     Box(Modifier.fillMaxWidth(entry.value.toFloat()/active.size.coerceAtLeast(1)).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Ink))
+    }
+   }
+  }
+  Spacer(Modifier.height(12.dp))
+  Column(Modifier.padding(horizontal=20.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)){
+   Text("Privacy",fontWeight=FontWeight.SemiBold)
+   Text("Your items, photos, activity and recommendation feedback are stored locally. This app does not need an account or network access.",color=Muted,fontSize=12.sp,lineHeight=18.sp)
+  }
+  Spacer(Modifier.height(18.dp))
+  Text("WARDROBE · VERSION 1.0.0",Modifier.padding(horizontal=22.dp),color=Muted,fontSize=11.sp)
+  Spacer(Modifier.height(28.dp))
+ }
+}
 @Composable private fun NameDialog(title:String,label:String,onDismiss:()->Unit,onSave:(String)->Unit){var value by remember{mutableStateOf("")};AlertDialog(onDismissRequest=onDismiss,title={Text(title)},text={Field(label,value){value=it}},confirmButton={TextButton(onClick={onSave(value)},enabled=value.isNotBlank()){Text("Create")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})}
