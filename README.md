@@ -2,8 +2,20 @@
 
 An offline-first personal inventory and digital wardrobe for Android.
 
-Native Kotlin + Jetpack Compose. All item data and photographs stay on-device. No account or cloud service is required.
+Native Kotlin + Jetpack Compose. Item metadata is stored in Room/SQLite. Photographs are copied into private app storage. No account or cloud service is required.
 
-## Status
+## Build
+```bash
+chmod +x gradlew
+./gradlew assembleDebug
+```
 
-Project foundation is being implemented. See `docs/PRODUCT_SPEC.md` and `docs/DEVELOPMENT.md`.
+Install the debug APK:
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+See [Development](docs/DEVELOPMENT.md) and [Product specification](docs/PRODUCT_SPEC.md).
+
+## Current status
+The initial native application foundation is committed. Backup/restore, broader tests, and device validation remain before a production-ready release.
