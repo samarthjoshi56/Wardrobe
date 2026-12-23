@@ -3,6 +3,7 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.util.UUID
+import com.samarthjoshi.wardrobe.recommendation.DominantColorAnalyzer
 import kotlinx.coroutines.flow.Flow
 class WardrobeRepository(private val context:Context,private val dao:WardrobeDao){
  val items: Flow<List<WardrobeItem>> = dao.observeItems()
@@ -15,7 +16,9 @@ class WardrobeRepository(private val context:Context,private val dao:WardrobeDao
   require(name.isNotBlank()){"Enter an item name."}
   val old=id?.let{dao.getItem(it)}
   val path=if(image!=null)copyImage(image)else oldPath
-  val item=WardrobeItem(old?.id?:UUID.randomUUID().toString(),name.trim(),collection,category.trim(),brand.trim(),color.trim(),description.trim(),tags.trim(),imagePath=path,isFavorite=old?.isFavorite?:false,createdAt=old?.createdAt?:System.currentTimeMillis())
+  val detectedColor=if(color.isBlank() && path.isNotBlank()) runCatching { DominantColorAnalyzer.detect(File(path)) }.getOrNull().orEmpty() else color.trim()
+  val item=WardrobeItem(old?.id?:UUID.randomUUID().toString(),name.trim(),collection,category.trim(),brand.trim(),detectedColor,description.trim(),tags.trim(),imagePath=path,isFavorite=old?.isFavorite?:false,createdAt=old?.createdAt?:System.currentTimeMillis())
+  if(old!=null && old.imagePath.isNotBlank() && old.imagePath!=path) File(old.imagePath).delete()
   dao.upsertItem(item)
   dao.addActivity(ActivityEntry(UUID.randomUUID().toString(),item.id,item.name,if(old==null)"Added" else "Updated"))
  }
