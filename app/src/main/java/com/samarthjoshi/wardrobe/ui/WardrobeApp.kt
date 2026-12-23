@@ -44,7 +44,7 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
   val icons=listOf(Icons.Rounded.Home,Icons.Rounded.GridView,Icons.Rounded.Checkroom,Icons.Rounded.History,Icons.Rounded.Settings)
   Tab.entries.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Icon(icons[index],null)},label={Text(t.title,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Ink,selectedTextColor=Ink,indicatorColor=Soft,unselectedIconColor=Muted))}
  }},floatingActionButton={if(tab==Tab.HOME||tab==Tab.COLLECTIONS)ExtendedFloatingActionButton(onClick={editing=null;pendingImage=null;editor=true},containerColor=Ink,contentColor=Color.White,shape=RoundedCornerShape(18.dp)){Icon(Icons.Rounded.Add,null);Spacer(Modifier.width(8.dp));Text("Add item")}}){padding->
-  when(tab){Tab.HOME->HomeScreen(wardrobeItems,count,search,{search=it},{detail=it},{tab=Tab.COLLECTIONS});Tab.COLLECTIONS->CollectionsScreen(wardrobeItems,collections,collection,{collection=it},search,{search=it},{detail=it},{addCollection=true});Tab.OUTFITS->OutfitsScreen(outfits,wardrobeItems,{addOutfit=true},vm::rank,vm::learnPreference);Tab.ACTIVITY->ActivityScreen(activity);Tab.SETTINGS->SettingsScreen(count,collections.size)}
+  when(tab){Tab.HOME->HomeScreen(wardrobeItems,count,search,{search=it},{detail=it},{tab=Tab.COLLECTIONS});Tab.COLLECTIONS->CollectionsScreen(wardrobeItems,collections,collection,{collection=it},search,{search=it},{detail=it},{addCollection=true});Tab.OUTFITS->OutfitsScreen(outfits,wardrobeItems,{addOutfit=true},vm::rank,vm::learnPreference,vm.preferenceFeedbackCount);Tab.ACTIVITY->ActivityScreen(activity);Tab.SETTINGS->SettingsScreen(count,collections.size)}
  }
  if(editor)ItemEditor(editing,collections,pendingImage,{editor=false;editing=null;pendingImage=null},{gallery.launch("image/*")},{
   val dir=File(context.cacheDir,"camera").apply{mkdirs()};val file=File(dir,"capture-"+System.currentTimeMillis()+".jpg");cameraFile=file
@@ -83,7 +83,8 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
     wardrobeItems:List<WardrobeItem>,
     onCreate:()->Unit,
     rank:(FloatArray)->Float,
-    onFeedback:(FloatArray,Boolean)->Unit
+    onFeedback:(FloatArray,Boolean)->Unit,
+    feedbackCount:Int
 ) {
     var occasion by remember { mutableStateOf("Everyday") }
     var expanded by remember { mutableStateOf(false) }
@@ -108,7 +109,7 @@ private enum class Tab(val title:String){HOME("Home"),COLLECTIONS("Collections")
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Recommendations run on this phone. Your feedback adjusts the compact personal ranking model.",color=Muted,fontSize=12.sp)
-                Text("Feedback sessions: ${refresh}",color=Muted,fontSize=11.sp)
+                Text("Personal feedback learned: $feedbackCount",color=Muted,fontSize=11.sp)
             }
         }
         if (suggestions.isEmpty()) {
